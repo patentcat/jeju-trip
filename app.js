@@ -441,7 +441,7 @@ async function naverEngine() {
       leg.forEach(x => {
         const dim = active && !x.on;
         if (!traffic) line(x, '#ffffff', x.on ? 11 : 8, x.on ? 3 : 1, .95);
-        line(x, col, traffic ? (x.on ? 4 : 2) : x.on ? 7 : 4.5, x.on ? 4 : 2, traffic ? .75 : dim ? .55 : 1);
+        line(x, col, traffic ? (x.on ? 16 : 10) : x.on ? 7 : 4.5, x.on ? 4 : 2, traffic ? (x.on ? .34 : .2) : dim ? .55 : 1);   // 교통을 켜면 길 색이 비치게 옅은 띠로
         tags.push({ c: mid(x.g), mk: new N.Marker({ map, position: ll(mid(x.g)), clickable: false, zIndex: 5, icon: { content: `<div class="nmk"><span class="nmd" style="color:${col}">${x.s.drive}분</span></div>`, anchor: new N.Point(0, 0) } }) });
       });
       marks = spots.map((s, i) => {
@@ -539,7 +539,7 @@ async function fallback() {
 }
 async function initMap() {
   new ResizeObserver(() => eng && eng.resize()).observe($('#mapbox'));
-  if (Q.get('m') === 'naver') { try { eng = await naverEngine(); return started(); } catch (e) { $('#map').replaceChildren(); } }
+  if (Q.get('m') !== 'osm') { try { eng = await naverEngine(); return started(); } catch (e) { $('#map').replaceChildren(); } }
   await fallback();
 }
 $('#btnAll').addEventListener('click', () => { active = null; mark(); if (cur !== 'prep') drawMap(true); });

@@ -33,7 +33,7 @@ ol,ul{list-style:none}
 .app.big{--map-h:68vh}
 .app[data-day="prep"] .mapbox{display:none}
 .content{order:4;padding:14px 16px 48px}
-#map{position:absolute;inset:0}
+#map{position:absolute;left:0;top:0;width:100%;height:100%}
 
 .mapbtns{position:absolute;left:10px;top:10px;display:flex;gap:6px;z-index:2}
 .mapbtns button{border:1px solid var(--hair2);background:#fff;border-radius:8px;padding:0 12px;min-height:40px;font-size:14px;font-weight:700;box-shadow:0 1px 3px rgba(14,24,32,.16)}
