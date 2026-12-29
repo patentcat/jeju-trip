@@ -4,7 +4,7 @@
   --green:#157F3C; --green-t:#DDF3E4; --red:#C92A2A; --red-t:#FDE3E3;
   --naver:#03A94D;
   --day:var(--reef); --day-t:var(--reef-t);
-  --tabs-h:56px; --map-h:34vh;
+  --tabs-h:56px; --map-h:max(34vh,292px);
   color-scheme:light;
 }
 *{box-sizing:border-box}

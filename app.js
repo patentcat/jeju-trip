@@ -451,7 +451,7 @@ async function naverEngine() {
       requestAnimationFrame(place);
     },
     fit(cs, all, z) {
-      const b = bounds(cs), low = el.clientHeight < 240, m = narrow() ? { top: low ? 54 : 60, bottom: 26, left: 30, right: all ? 40 : 56 } : { top: 70, bottom: 60, left: 80, right: 100 };
+      const b = bounds(cs), m = narrow() ? { top: 54, bottom: 20, left: 24, right: all ? 24 : 56 } : { top: 70, bottom: 60, left: 80, right: 100 };
       map.fitBounds(new N.LatLngBounds(ll([b[0], b[1]]), ll([b[2], b[3]])), { ...m, maxZoom: Math.ceil(z || 16) });
     },
     resize() { map.autoResize(); },
