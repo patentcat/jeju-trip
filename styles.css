@@ -149,8 +149,6 @@ ol,ul{list-style:none}
 .go{margin-left:auto;display:flex;gap:6px}
 .go .btn{min-height:36px;padding:0 10px;font-size:14px;border-radius:7px}
 .btn.key{background:var(--day);border-color:var(--day);color:#fff}
-.btn.kk{background:#FEE500;border-color:#E3CD00;color:#191600}
-.btn.kk2{border-color:#D9C300;background:#FFFBE0;color:#3A3300}
 .btn[disabled]{opacity:.45;cursor:default}
 
 /* 사진 */

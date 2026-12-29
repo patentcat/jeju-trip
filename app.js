@@ -43,7 +43,7 @@ function now() {
 }
 const daysTo = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-/* ---------- 네이버·카카오 지도 연결 ---------- */
+/* ---------- 네이버 지도 연결 ---------- */
 const ua = navigator.userAgent, isAnd = /Android/i.test(ua), isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), isPhone = isAnd || isIOS;
 const APPN = 'patentcat.github.io', E = encodeURIComponent;
 const webSearch = q => `https://map.naver.com/p/search/${E(q)}`;
@@ -56,8 +56,6 @@ const link = (path, web, label, cls) => `<a class="btn ${cls}" href="${esc(nmap(
 const ext = (u, label, cls = '') => `<a class="btn ${cls}" href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
 const lnSearch = (q, label = '네이버 지도', cls = 'nv2') => link(`search?query=${E(q)}`, webSearch(q), label, cls);
 const lnRoute = (s, label = '네이버 길찾기', cls = 'nv') => isPhone ? link(`route/car?dlat=${s.p[1]}&dlng=${s.p[0]}&dname=${E(s.q)}`, webSearch(s.q), label, cls) : '';
-const kakaoTo = s => `https://map.kakao.com/link/to/${E(s.q)},${s.p[1]},${s.p[0]}`;
-const kakaoLeg = (a, b) => `https://map.kakao.com/link/from/${E(a.q)},${a.p[1]},${a.p[0]}/to/${E(b.q)},${b.p[1]},${b.p[0]}`;
 function lnMulti(list) {               // 네이버 앱은 경유지 5곳까지 받는다
   const via = list.slice(0, 6), d = via.pop();
   const v = via.map((s, i) => `&v${i + 1}lat=${s.p[1]}&v${i + 1}lng=${s.p[0]}&v${i + 1}name=${E(s.q)}`).join('');
@@ -211,14 +209,14 @@ function stopHTML(s, d) {
     ${s.link ? `<div class="btns">${s.link.map((l, i) => ext(l[1], l[0], i ? '' : 'key')).join('')}</div>` : ''}
     ${s.more ? `<ul class="cands">${s.more.map(c => `<li><span><b>${c.n}</b>${c.s}</span>${lnSearch(c.q, '지도')}</li>`).join('')}</ul>` : ''}
     ${facts.length ? `<dl class="facts">${facts.map(f => `<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>` : ''}
-    <div class="btns">${lnRoute(s)}${s.home ? '' : lnSearch(s.q)}${s.food ? lnSearch(s.food, '근처 식당 찾기') : ''}${ext(kakaoTo(s), '카카오 길찾기', 'kk')}${s.kid ? ext('https://place.map.kakao.com/' + s.kid, '카카오맵 사진·후기', 'kk2') : ''}${s.tel ? `<a class="btn" href="tel:${s.tel}">${s.telName || '전화'} ${s.tel}</a>` : ''}<button type="button" class="btn${S.done[s.id] ? ' on' : ''}" data-done="${s.id}" aria-pressed="${!!S.done[s.id]}">${S.done[s.id] ? '완료함' : '완료'}</button></div></div>`;
+    <div class="btns">${lnRoute(s)}${s.home ? '' : lnSearch(s.q, s.food ? '네이버 지도' : '네이버 지도 사진·후기')}${s.food ? lnSearch(s.food, '근처 식당 찾기') : ''}${s.tel ? `<a class="btn" href="tel:${s.tel}">${s.telName || '전화'} ${s.tel}</a>` : ''}<button type="button" class="btn${S.done[s.id] ? ' on' : ''}" data-done="${s.id}" aria-pressed="${!!S.done[s.id]}">${S.done[s.id] ? '완료함' : '완료'}</button></div></div>`;
   return `<li class="stop${s.home ? ' isHome' : ''}${S.done[s.id] ? ' done' : ''}${active === s.id ? ' on' : ''}${isOpen ? ' open' : ''}" id="s-${s.id}" data-id="${s.id}"><button type="button" class="hd" aria-expanded="${isOpen}"><span class="no">${s.no || HOME}</span><span class="tm">${s.custom ? hm(s.st) : s.plan}${small ? `<small>${small}</small>` : ''}</span><span class="nm">${esc(s.n)}${s.sub ? `<em>${s.sub}</em>` : ''}</span><span class="ar">${ARROW}</span><span class="ds">${chips.join('')}</span></button>${body}</li>`;
 }
 function legHTML(k) {
   const s = L[k], g = Math.round(s.wait);
   const slack = g >= 25 && !(s.home && !s.custom) && !(s.soft && !s.custom) ? `<span class="tag ok">여유 ${dur(g)}</span>` : '';
   if (!s.drive) return `<li class="leg"><span>근처에서 이동</span>${slack}</li>`;
-  return `<li class="leg"><span>차 <b>${s.est2 ? '약 ' : ''}${s.drive}분</b> · ${s.km}km</span>${s.jam ? `<span class="tag warn">${s.jam}</span>` : ''}${slack}<span class="go">${lnRoute(s, '네이버', 'nv2')}${ext(isPhone ? kakaoTo(s) : kakaoLeg(L[k - 1], s), '카카오', 'kk2')}</span></li>`;
+  return `<li class="leg"><span>차 <b>${s.est2 ? '약 ' : ''}${s.drive}분</b> · ${s.km}km</span>${s.jam ? `<span class="tag warn">${s.jam}</span>` : ''}${slack}<span class="go">${isPhone ? lnRoute(s, '네이버 길찾기', 'nv2') : lnSearch(s.q)}</span></li>`;
 }
 function dayHTML(d) {
   const alt = !!S.alt[d.id], custom = !!S.order[d.id], i = nextIdx(L, d);
@@ -393,7 +391,7 @@ async function style() {
 }
 async function initMap() {
   const fail = m => { const p = $('#mapmsg'); p.textContent = m; p.hidden = false; };
-  if (!window.maplibregl) return fail('지도를 불러오지 못했습니다. 아래 목록의 네이버·카카오 버튼은 그대로 쓸 수 있습니다.');
+  if (!window.maplibregl) return fail('지도를 불러오지 못했습니다. 아래 목록의 네이버 지도 버튼은 그대로 쓸 수 있습니다.');
   try {
     map = new maplibregl.Map({ container: 'map', style: await style(), center: [126.38, 33.36], zoom: 9.4, minZoom: 8, maxZoom: 17, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true }, localIdeographFontFamily: '"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif' });
   } catch (e) { return fail('이 브라우저에서는 지도를 그릴 수 없습니다. 크롬이나 삼성 인터넷으로 열어 주세요.'); }
