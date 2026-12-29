@@ -452,7 +452,12 @@ async function naverEngine() {
     },
     fit(cs, all, z) {
       const b = bounds(cs), m = narrow() ? { top: 54, bottom: 20, left: 24, right: all ? 24 : 56 } : { top: 70, bottom: 60, left: 80, right: 100 };
-      map.fitBounds(new N.LatLngBounds(ll([b[0], b[1]]), ll([b[2], b[3]])), { ...m, maxZoom: Math.ceil(z || 16) });
+      // 네이버 fitBounds 는 여백을 더 넣어 한 단계 멀어진다. 확대 단계를 직접 셈한다
+      const mx = x => (x + 180) / 360, my = y => .5 - Math.log(Math.tan(Math.PI / 4 + y * Math.PI / 360)) / (2 * Math.PI);
+      const w = mx(b[2]) - mx(b[0]) || 1e-9, h = my(b[1]) - my(b[3]) || 1e-9, W0 = el.clientWidth - m.left - m.right + 8, H0 = el.clientHeight - m.top - m.bottom + 8;
+      const k = Math.max(8, Math.min(Math.ceil(z || 16), Math.floor(Math.log2(Math.min(W0 / w, H0 / h) / 256)))), px = 256 * 2 ** k;
+      const cx = (mx(b[0]) + mx(b[2])) / 2 + (m.right - m.left) / 2 / px, cy = (my(b[1]) + my(b[3])) / 2 + (m.bottom - m.top) / 2 / px;
+      map.setZoom(k, false); map.setCenter(ll([cx * 360 - 180, (Math.atan(Math.exp((.5 - cy) * 2 * Math.PI)) - Math.PI / 4) * 360 / Math.PI]));
     },
     resize() { map.autoResize(); },
     kill() { if (watch) geoOff(); tb.remove(); gb.remove(); try { map.destroy(); } catch (e) {} el.replaceChildren(); el.removeAttribute('style'); }
