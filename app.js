@@ -19,12 +19,13 @@ let S = { delay: {}, alt: {}, done: {}, pack: {}, order: {}, stay: {}, start: {}
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const okList = (d, a) => Array.isArray(a) && a.length > 1 && a.every(id => ALL[id]) && ALL[a[0]].home && ALL[a[a.length - 1]].home && ALL[a[0]].day === d.id;
-T.days.forEach(d => { if (S.order[d.id] && !okList(d, S.order[d.id])) delete S.order[d.id]; });
+const live = a => Array.isArray(a) ? a.filter(id => ALL[id]) : a;   // 일정에서 빠진 장소는 저장된 순서에서도 뺀다
+T.days.forEach(d => { if (S.order[d.id]) S.order[d.id] = live(S.order[d.id]); if (S.order[d.id] && !okList(d, S.order[d.id])) delete S.order[d.id]; });
 
 /* 받은 순서 링크 ?o=날1~날2&y=머무는시간&z=출발 */
 const Q = new URLSearchParams(location.search);
 if (Q.get('o')) {
-  const a = Q.get('o').split('~').map(x => x.split('.'));
+  const a = Q.get('o').split('~').map(x => live(x.split('.')));
   if (T.days.every((d, i) => okList(d, a[i]))) {
     S.order = {}; S.stay = {}; S.start = {}; T.days.forEach((d, i) => S.order[d.id] = a[i]);
     (Q.get('y') || '').split('.').forEach(x => { const [k, v] = x.split('-'); if (ALL[k] && +v >= 0) S.stay[k] = +v; });
@@ -128,6 +129,12 @@ async function loadWx() {
 }
 const wxAt = (spot, date, h) => W && W.d[spot] && W.d[spot][`${date}T${String(h).padStart(2, '0')}:00`];
 const skyWord = w => w <= 1 ? '맑음' : w === 2 ? '구름' : w === 3 ? '흐림' : w <= 48 ? '안개' : w <= 57 ? '이슬비' : w <= 67 ? '비' : w <= 77 ? '눈' : w <= 82 ? '소나기' : w <= 86 ? '눈' : '뇌우';
+function skyChips(d) {   // 받은 예보로 요약을 만든다. 못 받았으면 적어 둔 글을 쓴다
+  const hs = Array.from({ length: 15 }, (x, i) => i + 8), A = hs.map(h => [wxAt('sea', d.date, h), wxAt(TOP[d.id], d.date, h)]); if (!A[0][0] || !A[0][1]) return d.sky;
+  const t = A.map(a => Math.round(a[0].c)), r = A.map(a => Math.max(a[0].r, a[1].r)), g = A.map(a => Math.round(Math.max(a[0].g, d.id === 'd1' ? 0 : a[1].g)));
+  const wet = hs.filter((h, i) => r[i] >= 50), gust = hs.filter((h, i) => g[i] >= 14), top = Math.max(...r);
+  return [`해안 ${Math.min(...t)}~${Math.max(...t)}℃`, wet.length ? `비 ${wet[0]}시${wet.length > 1 ? '~' + wet[wet.length - 1] + '시' : ''} · 최대 ${top}%` : `비 올 확률 낮음 · 최대 ${top}%`, gust.length ? `${gust[0]}시부터 강풍 · 최대 ${Math.max(...g)}m/s` : `바람 약함 · 최대 ${Math.max(...g)}m/s`];
+}
 function wxTable(d) {
   if (!W) return '';
   const hs = [8, 10, 12, 14, 16, 18, 20, 22], t = now(), past = h => t.date === d.date && h + 1 < t.min / 60 ? ' past' : '';
@@ -221,13 +228,13 @@ function legHTML(k) {
 function dayHTML(d) {
   const alt = !!S.alt[d.id], custom = !!S.order[d.id], i = nextIdx(L, d);
   const rest = L.slice(Math.min(i, L.length - 1)).filter(s => s !== L[0]);
-  return nowHTML(d) + `<div class="dayhead"><h2>${custom ? '순서를 바꾼 일정' : d.title}</h2><ul class="sky">${d.sky.map(x => `<li>${x}</li>`).join('')}</ul></div>${stripHTML()}${wxTable(d)}
+  return nowHTML(d) + `<div class="dayhead"><h2>${custom ? '순서를 바꾼 일정' : d.title}</h2><ul class="sky">${skyChips(d).map(x => `<li>${x}</li>`).join('')}</ul></div>${stripHTML()}${wxTable(d)}
   <div class="alerts">${d.alerts.map(a => `<details class="${a.lv}"><summary>${a.t}</summary><p>${a.d}</p></details>`).join('')}</div>
   <div class="tools"><button type="button" class="btn key" data-edit>순서 바꾸기</button>${custom ? '<button type="button" class="btn" data-reset>원래 순서로</button>' : ''}</div>
   ${custom ? '' : `<button type="button" class="alt" role="switch" aria-checked="${alt}" data-alt>${alt ? d.alt.on : d.alt.label}<i></i></button>${alt ? `<p class="altnote">${d.alt.note}</p>` : ''}`}
   <ol class="tl">${L.map((s, k) => (k ? legHTML(k) : '') + stopHTML(s, d)).join('')}</ol>
   ${isPhone && rest.length > 1 ? `<div class="rest">${lnMulti(rest)}</div>` : ''}
-  <div class="foot"><p>차 시간은 카카오맵에서 ${T.checked}쯤 잰 값입니다. 출발할 때 길찾기로 다시 확인하세요.</p>${custom ? '<p>‘약’이 붙은 시간은 순서를 바꿔 새로 생긴 구간의 어림값입니다.</p>' : ''}<p>숙소는 귀덕1리 교차로로 대신 표시했습니다.</p></div>`;
+  <div class="foot"><p>차 시간은 12/29 오후에 카카오맵으로 잰 고정값입니다. 지금 걸리는 시간은 네이버 길찾기로 확인하세요.</p>${custom ? '<p>‘약’이 붙은 시간은 순서를 바꿔 새로 생긴 구간의 어림값입니다.</p>' : ''}<p>숙소는 귀덕1리 교차로로 대신 표시했습니다.</p></div>`;
 }
 
 /* ---------- 순서 바꾸기 ---------- */
@@ -303,7 +310,7 @@ async function share(btn) {
 function prepHTML() {
   $('#topline').textContent = '예약, 준비물, 통제 확인';
   const tel = t => `<a class="btn" href="tel:${t}" aria-label="전화 ${t}">전화</a>`;
-  return `<section class="sec"><h2>예약</h2><p>12/30 픽업 세 곳은 전날인 12/29에 정리해야 합니다.</p><ul class="rows">${T.book.map(b => `<li><h3>${b.n}<span class="tag warn">${b.when}</span></h3><p>${b.d}${b.tel ? ` <b>${b.tel}</b>` : ''}</p><div class="btns">${b.tel ? tel(b.tel) : ''}${b.nq ? lnSearch(b.nq) : ''}${(b.links || []).map(l => ext(l[1], l[0], /예매/.test(l[0]) ? 'key' : '')).join('')}</div></li>`).join('')}</ul></section>
+  return `<section class="sec"><h2>예약</h2><p>12/30 픽업 두 곳은 전날인 12/29에 정리해야 합니다.</p><ul class="rows">${T.book.map(b => `<li><h3>${b.n}<span class="tag warn">${b.when}</span></h3><p>${b.d}${b.tel ? ` <b>${b.tel}</b>` : ''}</p><div class="btns">${b.tel ? tel(b.tel) : ''}${b.nq ? lnSearch(b.nq) : ''}${(b.links || []).map(l => ext(l[1], l[0], /예매/.test(l[0]) ? 'key' : '')).join('')}</div></li>`).join('')}</ul></section>
   <section class="sec"><h2>출발 전 확인</h2><p>12/30 아침 7시쯤, 숙소에서 나가기 전에 봅니다.</p><ul class="rows">${T.check.map(c => `<li><h3>${c.n}<span class="tag">${c.by}</span></h3><p>${c.s}</p><div class="btns">${ext(c.u, '열기')}</div></li>`).join('')}</ul></section>
   <section class="sec"><h2>준비물</h2><p>체크한 내용은 이 휴대폰에만 저장됩니다.</p><div class="packs">${T.pack.map((g, a) => `<div><h3>${g.t}</h3>${g.i.map((x, b) => `<label><input type="checkbox" data-pack="${a}-${b}"${S.pack[a + '-' + b] ? ' checked' : ''}><span>${x}</span></label>`).join('')}</div>`).join('')}</div></section>
   <section class="sec"><h2>전화번호</h2><div class="tels">${T.tel.map(x => `<a href="tel:${x[0]}"><b>${x[0]}</b><span>${x[1]}</span></a>`).join('')}</div></section>
@@ -415,7 +422,7 @@ async function naverEngine() {
   N.Event.addListener(map, 'idle', place);
   const tb = document.createElement('button'); tb.type = 'button'; tb.textContent = '교통'; tb.setAttribute('aria-pressed', 'false'); $('.mapbtns').append(tb);
   tb.addEventListener('click', () => {
-    if (traffic) { traffic.setMap(null); traffic = null; } else { traffic = new N.TrafficLayer({ interval: 180000 }); traffic.setMap(map); }
+    if (traffic) { if (traffic.endAutoRefresh) traffic.endAutoRefresh(); traffic.setMap(null); traffic = null; } else { traffic = new N.TrafficLayer({ interval: 180000 }); traffic.setMap(map); if (traffic.startAutoRefresh) traffic.startAutoRefresh(); }
     tb.setAttribute('aria-pressed', !!traffic); drawMap(false);
   });
   const gb = document.createElement('button'); gb.type = 'button'; gb.className = 'geo'; gb.setAttribute('aria-label', '내 위치'); gb.setAttribute('aria-pressed', 'false');
