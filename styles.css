@@ -48,6 +48,18 @@ ol,ul{list-style:none}
 .pin.done{background:#7C8B95}
 .pin.on{width:42px;height:42px;font-size:20px;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 32%,transparent),0 2px 8px rgba(14,24,32,.5)}
 
+/* 네이버 지도 위 표시 */
+.nmk{position:relative;width:0;height:0}
+.nmk .pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);cursor:pointer}
+.nlb,.nmd{position:absolute;white-space:nowrap;visibility:hidden;line-height:1.25;font-family:"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif}
+.nlb{background:#fff;border:1px solid var(--hair2);border-radius:5px;padding:1px 6px;font-size:14px;font-weight:700;color:var(--ink);pointer-events:none}
+.nlb.on{font-size:16px;font-weight:800;border-color:var(--ink)}
+.nmd{left:0;top:0;transform:translate(-50%,-50%);background:#fff;border-radius:4px;padding:0 4px;font-size:13px;font-weight:800}
+.me{display:block;width:20px;height:20px;border-radius:50%;background:#1D6FE0;border:3px solid #fff;box-shadow:0 0 0 5px rgba(29,111,224,.25),0 1px 4px rgba(14,24,32,.5)}
+.geo{position:absolute;right:10px;top:10px;z-index:2;width:44px;height:44px;border:1px solid var(--hair2);background:#fff;border-radius:8px;display:grid;place-items:center;padding:0;box-shadow:0 1px 3px rgba(14,24,32,.16)}
+.geo[aria-pressed="true"]{background:#1D6FE0;border-color:#1D6FE0;color:#fff}
+.mapbtns button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+
 /* 지금·다음 */
 .now{border:1.5px solid var(--day);border-radius:10px;overflow:hidden;margin-bottom:14px}
 .now-main{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:12px 14px}

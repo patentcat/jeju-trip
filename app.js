@@ -159,7 +159,7 @@ function go(id) {
   history.replaceState(null, '', location.pathname + location.search + '#' + id);
   toTop(); render(true);
 }
-function setEdit(on) { if (on === editing) return; editing = on; rowOpen = null; app.classList.toggle('editing', on); setTimeout(() => { if (map) { map.resize(); if (cur !== 'prep') fitAll(); } }, 290); }
+function setEdit(on) { if (on === editing) return; editing = on; rowOpen = null; app.classList.toggle('editing', on); setTimeout(() => { if (eng) { eng.resize(); if (cur !== 'prep') fitAll(); } }, 290); }
 function render(fit) {
   if (cur === 'prep') { content.innerHTML = prepHTML(); return; }
   L = build(day());
@@ -307,7 +307,7 @@ function prepHTML() {
   <section class="sec"><h2>출발 전 확인</h2><p>12/30 아침 7시쯤, 숙소에서 나가기 전에 봅니다.</p><ul class="rows">${T.check.map(c => `<li><h3>${c.n}<span class="tag">${c.by}</span></h3><p>${c.s}</p><div class="btns">${ext(c.u, '열기')}</div></li>`).join('')}</ul></section>
   <section class="sec"><h2>준비물</h2><p>체크한 내용은 이 휴대폰에만 저장됩니다.</p><div class="packs">${T.pack.map((g, a) => `<div><h3>${g.t}</h3>${g.i.map((x, b) => `<label><input type="checkbox" data-pack="${a}-${b}"${S.pack[a + '-' + b] ? ' checked' : ''}><span>${x}</span></label>`).join('')}</div>`).join('')}</div></section>
   <section class="sec"><h2>전화번호</h2><div class="tels">${T.tel.map(x => `<a href="tel:${x[0]}"><b>${x[0]}</b><span>${x[1]}</span></a>`).join('')}</div></section>
-  <div class="foot"><p>영업시간·가격은 ${T.checked}에 카카오맵 장소 정보와 각 시설 누리집에서 확인했습니다.</p><p>지도: OpenFreeMap, OpenStreetMap contributors. 도로: OSRM. 고도: AWS Terrain Tiles.</p>${Object.keys(PH).length ? `<p>사진: ${Object.entries(PH).map(([k, p]) => `${esc(p.alt)} ${credit(p)}`).join(', ')}. 크기를 줄여 썼습니다.</p>` : ''}</div>`;
+  <div class="foot"><p>영업시간·가격은 ${T.checked}에 카카오맵 장소 정보와 각 시설 누리집에서 확인했습니다.</p><p>지도: 네이버 지도. 지도에 그린 길: OSRM, OpenStreetMap contributors. 네이버 지도가 안 뜰 때 쓰는 지도: OpenFreeMap, AWS Terrain Tiles.</p>${Object.keys(PH).length ? `<p>사진: ${Object.entries(PH).map(([k, p]) => `${esc(p.alt)} ${credit(p)}`).join(', ')}. 크기를 줄여 썼습니다.</p>` : ''}</div>`;
 }
 
 content.addEventListener('click', e => {
@@ -358,8 +358,7 @@ addEventListener('scroll', () => {
 const mark = () => $$('.stop').forEach(li => li.classList.toggle('on', li.dataset.id === active));
 
 /* ---------- 지도 ---------- */
-let map = null, ready = false, pins = [];
-const RASTER = { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
+let eng = null;   // 네이버 지도, 안 되면 MapLibre
 let GEO = {}; try { GEO = JSON.parse(localStorage.getItem(KEY + '-geo') || '{}'); } catch (e) {}
 const asked = new Set();
 function road(s, i) {   // 미리 받아 둔 길 → 반대 방향 → 저장해 둔 길 → 새로 받는 동안은 직선
@@ -373,6 +372,95 @@ function road(s, i) {   // 미리 받아 둔 길 → 반대 방향 → 저장해
   }
   return [a.p, s.p];
 }
+const mapMsg = m => { const p = $('#mapmsg'); p.textContent = m; p.hidden = !m; };
+const addJS = (src, sri) => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; if (sri) { e.integrity = sri; e.crossOrigin = 'anonymous'; } e.onload = ok; e.onerror = () => { e.remove(); no(new Error(src)); }; document.head.append(e); });
+const pinOn = s => s.id === active || (s.home && L.some(x => x.home && x.id === active));
+const pinCls = s => 'pin' + (s.home ? ' home' : '') + (S.done[s.id] ? ' done' : '') + (pinOn(s) ? ' on' : '');
+const label = s => s.home ? '숙소' : s.short || nm(s);
+const mid = c => c.length > 2 ? c[Math.floor(c.length / 2)] : [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2];
+const bounds = cs => cs.reduce((b, c) => [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])], [180, 90, -180, -90]);
+const narrow = () => $('#mapbox').clientWidth < 700;
+
+/* 네이버 지도 */
+const NKEY = 'r23b29noz4';   // 공개되는 값. patentcat.github.io 에서만 동작한다
+async function naverEngine() {
+  await new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error('timeout')), 8000);
+    window.navermap_authFailure = () => { clearTimeout(t); no(new Error('auth')); if (eng && eng.naver) { eng.kill(); fallback(); } };
+    window.__nvReady = () => { clearTimeout(t); ok(); };
+    addJS(`https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${NKEY}&callback=__nvReady`).catch(e => { clearTimeout(t); no(e); });
+  });
+  const N = naver.maps, ll = c => new N.LatLng(c[1], c[0]), el = $('#map');
+  const map = new N.Map(el, { center: ll([126.38, 33.36]), zoom: 10, minZoom: 8, maxZoom: 19, scaleControl: false, zoomControl: !isPhone, zoomControlOptions: { style: N.ZoomControlStyle.SMALL, position: N.Position.RIGHT_CENTER } });
+  let lines = [], marks = [], tags = [], traffic = null, me = null, watch = 0;
+  function place() {   // 이름표가 핀이나 다른 이름표와 겹치면 자리를 옮기고, 자리가 없으면 숨긴다
+    const pj = map.getProjection(), bd = map.getBounds(), o = pj.fromCoordToOffset(new N.LatLng(bd.getNE().lat(), bd.getSW().lng())), W0 = el.clientWidth, H0 = el.clientHeight;
+    const at = c => { const p = pj.fromCoordToOffset(ll(c)); return [p.x - o.x, p.y - o.y]; };
+    const used = marks.map(m => { const [x, y] = at(m.c), q = m.on ? 24 : 16; return [x - q, y - q, x + q, y + q]; });
+    const btn = $('.mapbtns').getBoundingClientRect(), mb = el.getBoundingClientRect();
+    used.push([0, 0, btn.right - mb.left + 4, btn.bottom - mb.top + 4], [W0 - 58, 0, W0, 58]);
+    const free = (b, own) => b[0] > 2 && b[1] > 2 && b[2] < W0 - 2 && b[3] < H0 - 2 && used.every((u, i) => i === own || b[2] < u[0] || b[0] > u[2] || b[3] < u[1] || b[1] > u[3]);
+    marks.map((m, i) => ({ m, i })).sort((a, b) => b.m.on - a.m.on || a.i - b.i).forEach(({ m, i }) => {
+      const t = m.mk.getElement() && m.mk.getElement().querySelector('.nlb'); if (!t) return;
+      const [x, y] = at(m.c), w = t.offsetWidth, h = t.offsetHeight, q = (m.on ? 25 : 17) + 2;
+      const hit = [[q, -h / 2], [-q - w, -h / 2], [-w / 2, -q - h], [-w / 2, q]].find(([dx, dy]) => free([x + dx, y + dy, x + dx + w, y + dy + h], i));
+      t.style.visibility = hit ? 'visible' : 'hidden'; if (hit) { t.style.left = hit[0] + 'px'; t.style.top = hit[1] + 'px'; used.push([x + hit[0], y + hit[1], x + hit[0] + w, y + hit[1] + h]); }
+    });
+    tags.forEach(m => {
+      const t = m.mk.getElement() && m.mk.getElement().querySelector('.nmd'); if (!t) return;
+      const [x, y] = at(m.c), w = t.offsetWidth, h = t.offsetHeight, b = [x - w / 2, y - h / 2, x + w / 2, y + h / 2], ok = free(b);
+      t.style.visibility = ok ? 'visible' : 'hidden'; if (ok) used.push(b);
+    });
+  }
+  N.Event.addListener(map, 'idle', place);
+  const tb = document.createElement('button'); tb.type = 'button'; tb.textContent = '교통'; tb.setAttribute('aria-pressed', 'false'); $('.mapbtns').append(tb);
+  tb.addEventListener('click', () => {
+    if (traffic) { traffic.setMap(null); traffic = null; } else { traffic = new N.TrafficLayer({ interval: 180000 }); traffic.setMap(map); }
+    tb.setAttribute('aria-pressed', !!traffic); drawMap(false);
+  });
+  const gb = document.createElement('button'); gb.type = 'button'; gb.className = 'geo'; gb.setAttribute('aria-label', '내 위치'); gb.setAttribute('aria-pressed', 'false');
+  gb.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><circle cx="11" cy="11" r="2" fill="currentColor"/><path d="M11 1.5V5M11 17v3.5M1.5 11H5M17 11h3.5"/></svg>';
+  $('#mapbox').append(gb);
+  const geoOff = () => { navigator.geolocation.clearWatch(watch); watch = 0; if (me) me.setMap(null); me = null; gb.setAttribute('aria-pressed', 'false'); };
+  gb.addEventListener('click', () => {
+    if (watch) return geoOff();
+    if (!navigator.geolocation) return mapMsg('이 브라우저에서는 위치를 쓸 수 없습니다.');
+    gb.setAttribute('aria-pressed', 'true');
+    watch = navigator.geolocation.watchPosition(p => {
+      const c = ll([p.coords.longitude, p.coords.latitude]); mapMsg('');
+      if (me) return me.setPosition(c);
+      me = new N.Marker({ map, position: c, zIndex: 90, clickable: false, icon: { content: '<i class="me"></i>', anchor: new N.Point(10, 10) } });
+      map.setZoom(Math.max(map.getZoom(), 13)); map.setCenter(c);
+    }, e => { geoOff(); mapMsg(e.code === 1 ? '위치 권한이 꺼져 있습니다. 브라우저 설정에서 이 페이지의 위치를 허용해 주세요.' : '지금은 위치를 찾지 못했습니다.'); setTimeout(() => mapMsg(''), 5000); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+  });
+  return {
+    naver: 1,
+    draw(col, leg, spots) {
+      [...lines, ...marks.map(m => m.mk), ...tags.map(m => m.mk)].forEach(x => x.setMap(null)); lines = []; tags = [];
+      const line = (x, c, w, z, op) => lines.push(new N.Polyline({ map, path: x.g.map(ll), strokeColor: c, strokeWeight: w, strokeOpacity: op, strokeLineCap: 'round', strokeLineJoin: 'round', zIndex: z, clickable: false }));
+      leg.forEach(x => {
+        const dim = active && !x.on;
+        if (!traffic) line(x, '#ffffff', x.on ? 11 : 8, x.on ? 3 : 1, .95);
+        line(x, col, traffic ? (x.on ? 4 : 2) : x.on ? 7 : 4.5, x.on ? 4 : 2, traffic ? .75 : dim ? .55 : 1);
+        tags.push({ c: mid(x.g), mk: new N.Marker({ map, position: ll(mid(x.g)), clickable: false, zIndex: 5, icon: { content: `<div class="nmk"><span class="nmd" style="color:${col}">${x.s.drive}분</span></div>`, anchor: new N.Point(0, 0) } }) });
+      });
+      marks = spots.map((s, i) => {
+        const on = pinOn(s), mk = new N.Marker({ map, position: ll(s.p), zIndex: on ? 60 : 40 - i, title: s.n, icon: { content: `<div class="nmk"><div class="${pinCls(s)}" style="--c:${col}">${s.no || HOME}</div><span class="nlb${on ? ' on' : ''}">${esc(label(s))}</span></div>`, anchor: new N.Point(0, 0) } });
+        N.Event.addListener(mk, 'click', () => pick(s.id)); return { mk, on, c: s.p };
+      });
+      requestAnimationFrame(place);
+    },
+    fit(cs, all, z) {
+      const b = bounds(cs), low = el.clientHeight < 240, m = narrow() ? { top: low ? 54 : 60, bottom: 26, left: 30, right: all ? 40 : 56 } : { top: 70, bottom: 60, left: 80, right: 100 };
+      map.fitBounds(new N.LatLngBounds(ll([b[0], b[1]]), ll([b[2], b[3]])), { ...m, maxZoom: Math.ceil(z || 16) });
+    },
+    resize() { map.autoResize(); },
+    kill() { if (watch) geoOff(); tb.remove(); gb.remove(); try { map.destroy(); } catch (e) {} el.replaceChildren(); el.removeAttribute('style'); }
+  };
+}
+
+/* 예비 지도 : MapLibre + OpenFreeMap */
+const RASTER = { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
 async function style() {
   try {
     const r = await fetch('https://tiles.openfreemap.org/styles/positron'); if (!r.ok) throw 0;
@@ -389,62 +477,73 @@ async function style() {
     return s;
   } catch (e) { return RASTER; }
 }
-async function initMap() {
-  const fail = m => { const p = $('#mapmsg'); p.textContent = m; p.hidden = false; };
-  if (!window.maplibregl) return fail('지도를 불러오지 못했습니다. 아래 목록의 네이버 지도 버튼은 그대로 쓸 수 있습니다.');
-  try {
-    map = new maplibregl.Map({ container: 'map', style: await style(), center: [126.38, 33.36], zoom: 9.4, minZoom: 8, maxZoom: 17, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true }, localIdeographFontFamily: '"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif' });
-  } catch (e) { return fail('이 브라우저에서는 지도를 그릴 수 없습니다. 크롬이나 삼성 인터넷으로 열어 주세요.'); }
+async function libreEngine() {
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'; css.integrity = 'sha256-V2sIX92Uh6ZaGSFTKMHghsB85b9toJtmazgG09AI2uk='; css.crossOrigin = 'anonymous'; document.head.append(css);
+  await addJS('https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'sha256-vpYzxNhw4m+zfxz+XFp3GBZnEUAD6hYgeseFDY2ordE=');
+  let pins = [];
+  const map = new maplibregl.Map({ container: 'map', style: await style(), center: [126.38, 33.36], zoom: 9.4, minZoom: 8, maxZoom: 17, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true }, localIdeographFontFamily: '"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif' });
   map.touchZoomRotate.disableRotation();
   if (!isPhone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
   const fold = () => { const a = $('.maplibregl-ctrl-attrib'); if (a) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); } };
   map.once('load', fold); map.once('idle', fold);
-  map.once('style.load', () => {
-    const glyph = !!map.getStyle().glyphs, line = { 'line-cap': 'round', 'line-join': 'round' }, empty = { type: 'FeatureCollection', features: [] };
-    ['legs', 'mids', 'names'].forEach(k => map.addSource(k, { type: 'geojson', data: empty }));
-    map.addLayer({ id: 'case', type: 'line', source: 'legs', layout: line, paint: { 'line-color': '#fff', 'line-width': ['case', ['get', 'on'], 12, 8] } });
-    map.addLayer({ id: 'legs', type: 'line', source: 'legs', layout: line, paint: { 'line-color': ['get', 'c'], 'line-width': ['case', ['get', 'on'], 7, 4], 'line-opacity': ['case', ['get', 'dim'], .5, 1] } });
-    if (glyph) {
-      map.addLayer({ id: 'names', type: 'symbol', source: 'names', layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': ['case', ['get', 'on'], 16, 14], 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': ['case', ['get', 'on'], 1.6, 1.35], 'text-justify': 'auto', 'text-max-width': 9, 'symbol-sort-key': ['case', ['get', 'on'], 0, ['get', 'i']] }, paint: { 'text-color': '#0E1820', 'text-halo-color': '#fff', 'text-halo-width': 2.2 } });
-      map.addLayer({ id: 'mids', type: 'symbol', source: 'mids', layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'symbol-sort-key': 50 }, paint: { 'text-color': ['get', 'c'], 'text-halo-color': '#fff', 'text-halo-width': 2.4 } });
-      // 번호 핀 자리를 비워 두어 이름표가 핀 밑에 깔리지 않게 한다
-      map.addImage('gap', { width: 30, height: 30, data: new Uint8Array(3600) });
-      map.addLayer({ id: 'gap', type: 'symbol', source: 'names', layout: { 'icon-image': 'gap', 'icon-allow-overlap': true, 'icon-padding': 0 } });
-    }
-    ready = true; if (cur !== 'prep') drawMap(true);
-  });
-  new ResizeObserver(() => map.resize()).observe($('#mapbox'));
+  await new Promise(ok => map.once('style.load', ok));
+  const FC = f => ({ type: 'FeatureCollection', features: f });
+  const glyph = !!map.getStyle().glyphs, line = { 'line-cap': 'round', 'line-join': 'round' }, empty = { type: 'FeatureCollection', features: [] };
+  ['legs', 'mids', 'names'].forEach(k => map.addSource(k, { type: 'geojson', data: empty }));
+  map.addLayer({ id: 'case', type: 'line', source: 'legs', layout: line, paint: { 'line-color': '#fff', 'line-width': ['case', ['get', 'on'], 12, 8] } });
+  map.addLayer({ id: 'legs', type: 'line', source: 'legs', layout: line, paint: { 'line-color': ['get', 'c'], 'line-width': ['case', ['get', 'on'], 7, 4], 'line-opacity': ['case', ['get', 'dim'], .5, 1] } });
+  if (glyph) {
+    map.addLayer({ id: 'names', type: 'symbol', source: 'names', layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': ['case', ['get', 'on'], 16, 14], 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': ['case', ['get', 'on'], 1.6, 1.35], 'text-justify': 'auto', 'text-max-width': 9, 'symbol-sort-key': ['case', ['get', 'on'], 0, ['get', 'i']] }, paint: { 'text-color': '#0E1820', 'text-halo-color': '#fff', 'text-halo-width': 2.2 } });
+    map.addLayer({ id: 'mids', type: 'symbol', source: 'mids', layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'symbol-sort-key': 50 }, paint: { 'text-color': ['get', 'c'], 'text-halo-color': '#fff', 'text-halo-width': 2.4 } });
+    // 번호 핀 자리를 비워 두어 이름표가 핀 밑에 깔리지 않게 한다
+    map.addImage('gap', { width: 30, height: 30, data: new Uint8Array(3600) });
+    map.addLayer({ id: 'gap', type: 'symbol', source: 'names', layout: { 'icon-image': 'gap', 'icon-allow-overlap': true, 'icon-padding': 0 } });
+  }
+  return {
+    draw(col, leg, spots) {
+      map.getSource('legs').setData(FC([...leg].sort((a, b) => a.on - b.on).map(x => ({ type: 'Feature', properties: { c: col, on: x.on, dim: !!active && !x.on }, geometry: { type: 'LineString', coordinates: x.g } }))));
+      map.getSource('mids').setData(FC(leg.map(x => ({ type: 'Feature', properties: { t: x.s.drive + '분', c: col }, geometry: { type: 'Point', coordinates: mid(x.g) } }))));
+      map.getSource('names').setData(FC(spots.map((s, i) => ({ type: 'Feature', properties: { n: label(s), i, on: s.id === active }, geometry: { type: 'Point', coordinates: s.p } }))));
+      pins.forEach(p => p.remove());
+      pins = spots.map(s => {
+        const el = document.createElement('button'); el.type = 'button'; el.className = pinCls(s);
+        el.style.setProperty('--c', col); el.style.zIndex = pinOn(s) ? 5 : 1; el.innerHTML = s.no || HOME; el.setAttribute('aria-label', s.n);
+        el.addEventListener('click', ev => { ev.stopPropagation(); pick(s.id); });
+        return new maplibregl.Marker({ element: el }).setLngLat(s.p).addTo(map);
+      });
+    },
+    fit(cs, all, z) {
+      const b = bounds(cs), pad = narrow() ? { top: $('#mapbox').clientHeight < 240 ? 50 : 62, bottom: 30, left: all ? 62 : 40, right: all ? 92 : 70 } : { top: 80, bottom: 90, left: 90, right: 110 };
+      map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad, duration: calm ? 0 : 750, ...(z ? { maxZoom: z } : {}) });
+    },
+    resize() { map.resize(); }
+  };
 }
-const FC = f => ({ type: 'FeatureCollection', features: f }), mid = c => c.length > 2 ? c[Math.floor(c.length / 2)] : [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2];
+
 function drawMap(fit) {
-  if (!ready) return;
-  const col = day().color, leg = L.map((s, i) => ({ s, i })).filter(x => x.s.leg).map(x => ({ s: x.s, on: x.s.id === active, g: road(x.s, x.i) }));
-  const spots = L.filter((s, i) => !s.home || i === 0);
-  map.getSource('legs').setData(FC([...leg].sort((a, b) => a.on - b.on).map(x => ({ type: 'Feature', properties: { c: col, on: x.on, dim: !!active && !x.on }, geometry: { type: 'LineString', coordinates: x.g } }))));
-  map.getSource('mids').setData(FC(leg.map(x => ({ type: 'Feature', properties: { t: x.s.drive + '분', c: col }, geometry: { type: 'Point', coordinates: mid(x.g) } }))));
-  map.getSource('names').setData(FC(spots.map((s, i) => ({ type: 'Feature', properties: { n: s.home ? '숙소' : s.short || nm(s), i, on: s.id === active }, geometry: { type: 'Point', coordinates: s.p } }))));
-  pins.forEach(p => p.remove());
-  pins = spots.map(s => {
-    const el = document.createElement('button'); el.type = 'button';
-    const on = s.id === active || (s.home && L.some(x => x.home && x.id === active));
-    el.className = 'pin' + (s.home ? ' home' : '') + (S.done[s.id] ? ' done' : '') + (on ? ' on' : '');
-    el.style.setProperty('--c', col); el.style.zIndex = on ? 5 : 1; el.innerHTML = s.no || HOME; el.setAttribute('aria-label', s.n);
-    el.addEventListener('click', ev => { ev.stopPropagation(); pick(s.id); });
-    return new maplibregl.Marker({ element: el }).setLngLat(s.p).addTo(map);
-  });
+  if (!eng) return;
+  eng.draw(day().color, L.map((s, i) => ({ s, i })).filter(x => x.s.leg).map(x => ({ s: x.s, on: x.s.id === active, g: road(x.s, x.i) })), L.filter((s, i) => !s.home || i === 0));
   if (fit) fitAll();
 }
-const box = cs => cs.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(cs[0], cs[0]));
-const pad = all => { const b = $('#mapbox'); return b.clientWidth < 700 ? { top: b.clientHeight < 240 ? 50 : 62, bottom: 30, left: all ? 62 : 40, right: all ? 92 : 70 } : { top: 80, bottom: 90, left: 90, right: 110 }; };
-function fitAll() { if (ready) map.fitBounds(box(L.flatMap((s, i) => s.leg ? road(s, i) : [s.p])), { padding: pad(true), duration: calm ? 0 : 700 }); }
+function fitAll() { if (eng) eng.fit(L.flatMap((s, i) => s.leg ? road(s, i) : [s.p]), true); }
 function focusMap() {
-  if (!ready) return; drawMap(false);
+  if (!eng) return; drawMap(false);
   const i = L.findIndex(x => x.id === active), s = L[i]; if (!s) return;
-  map.fitBounds(box(s.leg ? [...road(s, i), s.p] : [s.p]), { padding: pad(), maxZoom: s.leg ? 14 : 12.5, duration: calm ? 0 : 800 });
+  eng.fit(s.leg ? [...road(s, i), s.p] : [s.p], false, s.leg ? 14 : 12.5);
+}
+const started = () => { mapMsg(''); if (cur !== 'prep') { drawMap(false); active ? focusMap() : fitAll(); } };
+async function fallback() {
+  eng = null;
+  try { eng = await libreEngine(); started(); } catch (e) { mapMsg('지도를 불러오지 못했습니다. 아래 목록의 네이버 지도 버튼은 그대로 쓸 수 있습니다.'); }
+}
+async function initMap() {
+  new ResizeObserver(() => eng && eng.resize()).observe($('#mapbox'));
+  if (Q.get('m') === 'naver') { try { eng = await naverEngine(); return started(); } catch (e) { $('#map').replaceChildren(); } }
+  await fallback();
 }
 $('#btnAll').addEventListener('click', () => { active = null; mark(); if (cur !== 'prep') drawMap(true); });
-$('#btnBig').addEventListener('click', e => { const on = app.classList.toggle('big'); e.target.textContent = on ? '지도 작게' : '지도 크게'; e.target.setAttribute('aria-pressed', on); setTimeout(() => { map && map.resize(); active ? focusMap() : fitAll(); }, 280); });
+$('#btnBig').addEventListener('click', e => { const on = app.classList.toggle('big'); e.target.textContent = on ? '지도 작게' : '지도 크게'; e.target.setAttribute('aria-pressed', on); setTimeout(() => { eng && eng.resize(); active ? focusMap() : fitAll(); }, 280); });
 
 /* ---------- 시작 ---------- */
 const hash = location.hash.slice(1), today = T.days.find(d => d.date === now().date);
