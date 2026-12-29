@@ -51,6 +51,9 @@ ol,ul{list-style:none}
 /* 네이버 지도 위 표시 */
 .nmk{position:relative;width:0;height:0}
 .nmk .pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);cursor:pointer}
+.lot{width:26px;height:26px;border-radius:6px;border:2px solid #fff;background:#1D5FD0;color:#fff;font-weight:800;font-size:16px;line-height:1;display:grid;place-items:center;padding:0;box-shadow:0 1px 5px rgba(14,24,32,.45);cursor:pointer}
+.lot[hidden]{display:none}
+.nmk .lot{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}
 .nlb,.nmd{position:absolute;white-space:nowrap;visibility:hidden;line-height:1.25;font-family:"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif}
 .nlb{background:#fff;border:1px solid var(--hair2);border-radius:5px;padding:1px 6px;font-size:14px;font-weight:700;color:var(--ink);pointer-events:none}
 .nlb.on{font-size:16px;font-weight:800;border-color:var(--ink)}
@@ -137,6 +140,7 @@ ol,ul{list-style:none}
 .tag{border-radius:5px;padding:1px 7px;font-size:14px;font-weight:700;background:#EDF1F3;color:var(--soft)}
 .tag.warn{background:var(--sav-t);color:#8A3F05}
 .tag.bad{background:var(--red-t);color:var(--red)}
+.tag.pk{background:#E3EDFD;color:#134FA8}
 .tag.ok{background:var(--green-t);color:#0F6630}
 .stop{scroll-margin-top:calc(var(--tabs-h) + var(--map-h) + 10px);border:1px solid var(--hair);border-radius:10px;background:#fff;transition:border-color .15s,box-shadow .15s}
 .stop.on{border-color:var(--day);box-shadow:0 0 0 1px var(--day)}
@@ -171,6 +175,10 @@ ol,ul{list-style:none}
 .btn.nv{background:#027A38;border-color:#027A38;color:#fff}
 .btn.nv2{border-color:#027A38;color:#026B31}
 .btn.on{background:var(--green-t);border-color:var(--green);color:#0F6630}
+.pks{margin-top:14px}
+.pkh{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px}
+.pks .cands{margin-top:6px}
+.cands .btn{flex:none}
 .cands{margin-top:10px;display:grid;gap:6px}
 .cands li{display:flex;align-items:center;gap:10px;justify-content:space-between;border:1px solid var(--hair);border-radius:8px;padding:8px 10px 8px 12px;font-size:15px}
 .cands b{display:block;font-size:16px}

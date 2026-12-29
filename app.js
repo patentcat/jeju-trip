@@ -27,7 +27,7 @@ const Q = new URLSearchParams(location.search);
 if (Q.get('o')) {
   const a = Q.get('o').split('~').map(x => live(x.split('.')));
   if (T.days.every((d, i) => okList(d, a[i]))) {
-    S.order = {}; S.stay = {}; S.start = {}; T.days.forEach((d, i) => S.order[d.id] = a[i]);
+    S.order = {}; S.stay = {}; S.start = {}; S.v = +Q.get('v') || 0; T.days.forEach((d, i) => S.order[d.id] = a[i]);
     (Q.get('y') || '').split('.').forEach(x => { const [k, v] = x.split('-'); if (ALL[k] && +v >= 0) S.stay[k] = +v; });
     (Q.get('z') || '').split('.').forEach((v, i) => { if (+v > 0 && T.days[i]) S.start[T.days[i].id] = +v; });
     save();
@@ -57,6 +57,8 @@ const link = (path, web, label, cls) => `<a class="btn ${cls}" href="${esc(nmap(
 const ext = (u, label, cls = '') => `<a class="btn ${cls}" href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
 const lnSearch = (q, label = '네이버 지도', cls = 'nv2') => link(`search?query=${E(q)}`, webSearch(q), label, cls);
 const lnRoute = (s, label = '네이버 길찾기', cls = 'nv') => isPhone ? link(`route/car?dlat=${s.p[1]}&dlng=${s.p[0]}&dname=${E(s.q)}`, webSearch(s.q), label, cls) : '';
+const lnPark = c => isPhone ? link(`route/car?dlat=${c.p[1]}&dlng=${c.p[0]}&dname=${E(c.n)}`, webSearch(c.q), '길찾기', 'nv') : lnSearch(c.q, '지도');
+const away = (a, b) => `직선 ${Math.round(Math.hypot((a[0] - b[0]) * 92900, (a[1] - b[1]) * 110900) / 10) * 10}m`;
 function lnMulti(list) {               // 네이버 앱은 경유지 5곳까지 받는다
   const via = list.slice(0, 6), d = via.pop();
   const v = via.map((s, i) => `&v${i + 1}lat=${s.p[1]}&v${i + 1}lng=${s.p[0]}&v${i + 1}name=${E(s.q)}`).join('');
@@ -78,6 +80,13 @@ function legOf(a, b) {
 }
 const baseIds = d => { const alt = !!S.alt[d.id], key = d.alt.key; return d.stops.filter(s => alt ? s.hide !== key : s.show !== key).map(s => s.id); };
 const predAt = (k, t) => { const p = T.pred[k]; return p ? p[1][Math.max(0, Math.min(p[1].length - 1, Math.round((t - m2(p[0])) / 30)))] : null; };   // 그 시각에 출발하면 걸리는 분
+if (S.v !== 12) {   // 12/30 새벽에 해리 포터를 12/31로 옮겼다. 전에 저장한 순서에도 반영한다
+  const [a, b] = T.days.map(d => S.order[d.id]);
+  if (a) S.order.d1 = a.filter(x => x !== 'hp');
+  if (b && !b.includes('hp')) S.order.d2 = [...b.slice(0, -1), 'hp', b[b.length - 1]];
+  T.days.forEach(d => { const o = S.order[d.id]; if (o && o.join() === baseIds(d).join() && !S.start[d.id] && !o.some(i => S.stay[i] != null)) delete S.order[d.id]; });
+  S.v = 12; save();
+}
 const idsOf = d => S.order[d.id] || baseIds(d);
 function keepers(L) {   // 원래 시각 순서를 지키는 곳만 계획 시각을 유지한다
   const n = L.length, b = Array(n).fill(1), pv = Array(n).fill(-1); let e = 0;
@@ -210,6 +219,7 @@ function stopHTML(s, d) {
   if (s.left !== null && s.left < 0) chips.push(`<span class="tag bad">${s.close} 마감 넘김</span>`);
   else if (s.left !== null && s.left < 100 && s.id !== 'suk') chips.push(`<span class="tag${s.left < 20 ? ' warn' : ''}">${s.close} 마감</span>`);
   if (s.book) chips.push(`<span class="tag warn">${s.id === 'hp' ? '예매 필요' : '예약 필요'}</span>`);
+  if (s.pk) chips.push(`<span class="tag pk">근처 주차장 ${s.pk.length}곳</span>`);
   if (s.show) chips.push('<span class="tag ok">대안</span>');
   if (x && !s.home) chips.push(`<span class="tag">${Math.round(x.c)}° ${skyWord(x.w)} · 비 ${x.r}%</span>`);
   const small = s.custom ? (last ? '도착' : s.dep - s.st > 5 ? '~' + hm(s.dep) : '') : s.est && !s.soft ? '계산값' : s.stay > 5 ? '~' + s.end : last ? '도착' : '';
@@ -217,6 +227,7 @@ function stopHTML(s, d) {
   const body = !isOpen ? '' : `<div class="bd">${ph ? `<figure><img src="img/${s.id}.jpg" alt="${esc(ph.alt)}" width="900" height="600"><figcaption>${esc(ph.alt)} · 사진 ${credit(ph)}</figcaption></figure>` : ''}<p>${esc(s.d)}</p>${s.tip ? `<p class="tip">${esc(s.tip)}</p>` : ''}${s.book ? `<div class="bk"><b>${s.id === 'hp' ? '예매' : '예약'}</b>${esc(s.book)}</div>` : ''}
     ${s.link ? `<div class="btns">${s.link.map((l, i) => ext(l[1], l[0], i ? '' : 'key')).join('')}</div>` : ''}
     ${s.more ? `<ul class="cands">${s.more.map(c => `<li><span><b>${c.n}</b>${c.s}</span>${lnSearch(c.q, '지도')}</li>`).join('')}</ul>` : ''}
+    ${s.pk ? `<div class="pks"><div class="pkh"><b>${s.park ? '매장 앞이 차면' : '주차할 곳'}</b><button type="button" class="btn" data-park="${s.id}">지도에서 보기</button></div><ul class="cands">${s.pk.map(c => `<li><span><b>${c.n}</b>${away(s.p, c.p)} · ${c.s}</span>${lnPark(c)}</li>`).join('')}</ul></div>` : ''}
     ${facts.length ? `<dl class="facts">${facts.map(f => `<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>` : ''}
     <div class="btns">${lnRoute(s)}${s.home ? '' : lnSearch(s.q, s.food ? '네이버 지도' : '네이버 지도 사진·후기')}${s.food ? lnSearch(s.food, '근처 식당 찾기') : ''}${s.tel ? `<a class="btn" href="tel:${s.tel}">${s.telName || '전화'} ${s.tel}</a>` : ''}<button type="button" class="btn${S.done[s.id] ? ' on' : ''}" data-done="${s.id}" aria-pressed="${!!S.done[s.id]}">${S.done[s.id] ? '완료함' : '완료'}</button></div></div>`;
   return `<li class="stop${s.home ? ' isHome' : ''}${S.done[s.id] ? ' done' : ''}${active === s.id ? ' on' : ''}${isOpen ? ' open' : ''}" id="s-${s.id}" data-id="${s.id}"><button type="button" class="no" data-map="${s.id}" aria-label="${esc(s.n)} 지도에서 보기" aria-pressed="${active === s.id}"><i>${s.no || HOME}</i></button><button type="button" class="hd" aria-expanded="${isOpen}"><span class="tm">${s.custom ? hm(s.st) : s.plan}${small ? `<small>${small}</small>` : ''}</span><span class="nm">${esc(s.n)}${s.sub ? `<em>${s.sub}</em>` : ''}</span><span class="ar">${ARROW}</span><span class="ds">${chips.join('')}</span></button>${body}</li>`;
@@ -302,7 +313,7 @@ content.addEventListener('keydown', e => {
 async function share(btn) {
   const u = new URL(location.href.split(/[?#]/)[0]);
   if (Object.keys(S.order).length) {
-    u.search = 'o=' + T.days.map(d => idsOf(d).join('.')).join('~') + (Object.keys(S.stay).length ? '&y=' + Object.entries(S.stay).map(x => x.join('-')).join('.') : '') + (Object.keys(S.start).length ? '&z=' + T.days.map(d => S.start[d.id] || 0).join('.') : '');
+    u.search = 'v=12&o=' + T.days.map(d => idsOf(d).join('.')).join('~') + (Object.keys(S.stay).length ? '&y=' + Object.entries(S.stay).map(x => x.join('-')).join('.') : '') + (Object.keys(S.start).length ? '&z=' + T.days.map(d => S.start[d.id] || 0).join('.') : '');
   }
   u.hash = cur;
   try { if (navigator.share && isPhone) { await navigator.share({ title: document.title, url: u.href }); return; } } catch (e) { if (e.name === 'AbortError') return; }
@@ -338,6 +349,7 @@ content.addEventListener('click', e => {
   else if (D.start) { S.start[d.id] = Math.max(300, L[0].a + +D.start); S.order[d.id] = ids; save(); render(false); $(`.er.op [data-start="${D.start}"]`).focus({ preventScroll: true }); }
   else if (b.classList.contains('em')) { rowOpen = rowOpen === id ? null : id; render(false); }
   else if (D.map) pickMap(D.map);
+  else if (D.park) showPark(D.park);
   else if (D.pick) pick(D.pick);
   else if (D.done) { S.done[D.done] = !S.done[D.done]; save(); render(false); }
   else if (b.classList.contains('hd')) toggleRow(b.parentNode.dataset.id);
@@ -354,10 +366,13 @@ function pick(id) {
   open = id; redraw([id]); $('#s-' + id).scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
 }
 function pickMap(id) {
+  pkFor = null;
   if (folded()) { active = id; mark(); return setFold(false); }
   active = active === id ? null : id; mark(); active ? focusMap() : drawMap(true);
 }
-function pinPick(id) { if (editing) return; active = id; mark(); drawMap(false); pick(id); }
+let pkFor = null;   // 주차장까지 함께 보여 줄 장소
+function showPark(id) { pkFor = active = id; mark(); folded() ? setFold(false) : focusMap(); }
+function pinPick(id) { if (editing) return; if (pkFor !== id) pkFor = null; active = id; mark(); drawMap(false); pick(id); }
 const mark = () => $$('.stop').forEach(li => { const on = li.dataset.id === active; li.classList.toggle('on', on); $('.no', li).setAttribute('aria-pressed', on); });
 
 /* ---------- 지도 ---------- */
@@ -377,6 +392,7 @@ function road(s, i) {   // 미리 받아 둔 길 → 반대 방향 → 저장해
 }
 const mapMsg = m => { const p = $('#mapmsg'); p.textContent = m; p.hidden = !m; };
 const addJS = (src, sri) => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; if (sri) { e.integrity = sri; e.crossOrigin = 'anonymous'; } e.onload = ok; e.onerror = () => { e.remove(); no(new Error(src)); }; document.head.append(e); });
+const PKZ = 14, lots = () => L.flatMap(s => (s.pk || []).map(c => ({ ...c, of: s.id }))).filter((c, i, a) => a.findIndex(x => x.n === c.n) === i);   // 가까이 볼 때만 P를 찍는다
 const pinOn = s => s.id === active || (s.home && L.some(x => x.home && x.id === active));
 const pinCls = s => 'pin' + (s.home ? ' home' : '') + (S.done[s.id] ? ' done' : '') + (pinOn(s) ? ' on' : '');
 const label = s => s.home ? '숙소' : s.short || nm(s);
@@ -395,11 +411,12 @@ async function naverEngine() {
   });
   const N = naver.maps, ll = c => new N.LatLng(c[1], c[0]), el = $('#map');
   const map = new N.Map(el, { center: ll([126.38, 33.36]), zoom: 10, minZoom: 8, maxZoom: 19, scaleControl: false, zoomControl: !isPhone, zoomControlOptions: { style: N.ZoomControlStyle.SMALL, position: N.Position.RIGHT_CENTER } });
-  let lines = [], marks = [], tags = [], traffic = null, me = null, watch = 0;
+  let lines = [], all = [], marks = [], tags = [], traffic = null, me = null, watch = 0;
   const along = (g, f) => { const d = g.map((c, i) => i ? Math.hypot((c[0] - g[i - 1][0]) * .835, c[1] - g[i - 1][1]) : 0); let r = d.reduce((a, b) => a + b, 0) * f, i = 1; while (i < g.length - 1 && r > d[i]) r -= d[i++]; const q = d[i] ? Math.min(1, r / d[i]) : 0; return [g[i - 1][0] + (g[i][0] - g[i - 1][0]) * q, g[i - 1][1] + (g[i][1] - g[i - 1][1]) * q]; };
   function place() {   // 이름표가 핀이나 다른 이름표와 겹치면 자리를 옮기고, 자리가 없으면 숨긴다
     const pj = map.getProjection(), bd = map.getBounds(), o = pj.fromCoordToOffset(new N.LatLng(bd.getNE().lat(), bd.getSW().lng())), W0 = el.clientWidth, H0 = el.clientHeight;
     const at = c => { const p = pj.fromCoordToOffset(ll(c)); return [p.x - o.x, p.y - o.y]; };
+    const near = map.getZoom() >= PKZ; all.forEach(m => m.lot && m.mk.setVisible(near)); marks = all.filter(m => !m.lot || near);
     const used = marks.map(m => { const [x, y] = at(m.c), q = m.on ? 24 : 16; return [x - q, y - q, x + q, y + q]; });
     const btn = $('.mapbtns').getBoundingClientRect(), mb = el.getBoundingClientRect();
     used.push([0, 0, btn.right - mb.left + 4, btn.bottom - mb.top + 4], [W0 - 58, 0, W0, 58]);
@@ -444,7 +461,7 @@ async function naverEngine() {
   return {
     naver: 1,
     draw(col, leg, spots) {
-      [...lines, ...marks.map(m => m.mk), ...tags.map(m => m.mk)].forEach(x => x.setMap(null)); lines = []; tags = [];
+      [...lines, ...all.map(m => m.mk), ...tags.map(m => m.mk)].forEach(x => x.setMap(null)); lines = []; tags = [];
       const line = (x, c, w, z, op) => lines.push(new N.Polyline({ map, path: x.g.map(ll), strokeColor: c, strokeWeight: w, strokeOpacity: op, strokeLineCap: 'round', strokeLineJoin: 'round', zIndex: z, clickable: false }));
       leg.forEach(x => {
         const dim = active && !x.on;
@@ -452,9 +469,13 @@ async function naverEngine() {
         line(x, col, traffic ? (x.on ? 16 : 10) : x.on ? 7 : 4.5, x.on ? 4 : 2, traffic ? (x.on ? .34 : .2) : dim ? .55 : 1);   // 교통을 켜면 길 색이 비치게 옅은 띠로
         tags.push({ c: mid(x.g), g: x.g, mk: new N.Marker({ map, position: ll(mid(x.g)), clickable: false, zIndex: 5, icon: { content: `<div class="nmk"><span class="nmd${tmode ? ' big' : ''}${x.cls}" style="color:${col}">${tmode ? `<small>${x.who}</small>` : ''}${x.t}</span></div>`, anchor: new N.Point(0, 0) } }) });
       });
-      marks = spots.map((s, i) => {
+      all = spots.map((s, i) => {
         const on = pinOn(s), mk = new N.Marker({ map, position: ll(s.p), zIndex: on ? 60 : 40 - i, title: s.n, icon: { content: `<div class="nmk"><div class="${pinCls(s)}" style="--c:${col}">${s.no || HOME}</div><span class="nlb${on ? ' on' : ''}">${esc(label(s))}</span></div>`, anchor: new N.Point(0, 0) } });
         N.Event.addListener(mk, 'click', () => pinPick(s.id)); return { mk, on, c: s.p };
+      });
+      lots().forEach(c => {
+        const mk = new N.Marker({ map, position: ll(c.p), visible: map.getZoom() >= PKZ, zIndex: 55, title: c.n, icon: { content: `<div class="nmk"><div class="lot">P</div><span class="nlb">${esc(c.n)}</span></div>`, anchor: new N.Point(0, 0) } });
+        N.Event.addListener(mk, 'click', () => pinPick(c.of)); all.push({ mk, on: false, c: c.p, lot: 1 });
       });
       requestAnimationFrame(place);
     },
@@ -497,9 +518,9 @@ async function style() {
 async function libreEngine() {
   const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'; css.integrity = 'sha256-V2sIX92Uh6ZaGSFTKMHghsB85b9toJtmazgG09AI2uk='; css.crossOrigin = 'anonymous'; document.head.append(css);
   await addJS('https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'sha256-vpYzxNhw4m+zfxz+XFp3GBZnEUAD6hYgeseFDY2ordE=');
-  let pins = [];
+  let pins = []; const lotsAt = () => $$('#map .lot').forEach(e => e.hidden = map.getZoom() < PKZ - 1);
   const map = new maplibregl.Map({ container: 'map', style: await style(), center: [126.38, 33.36], zoom: 9.4, minZoom: 8, maxZoom: 17, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true }, localIdeographFontFamily: '"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif' });
-  map.touchZoomRotate.disableRotation();
+  map.touchZoomRotate.disableRotation(); map.on('zoomend', lotsAt);
   if (!isPhone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
   const fold = () => { const a = $('.maplibregl-ctrl-attrib'); if (a) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); } };
@@ -529,6 +550,11 @@ async function libreEngine() {
         el.addEventListener('click', ev => { ev.stopPropagation(); pinPick(s.id); });
         return new maplibregl.Marker({ element: el }).setLngLat(s.p).addTo(map);
       });
+      lots().forEach(c => {
+        const el = document.createElement('button'); el.type = 'button'; el.className = 'lot'; el.textContent = 'P'; el.title = c.n; el.setAttribute('aria-label', c.n); el.style.zIndex = 4;
+        el.addEventListener('click', ev => { ev.stopPropagation(); pinPick(c.of); }); pins.push(new maplibregl.Marker({ element: el }).setLngLat(c.p).addTo(map));
+      });
+      lotsAt();
     },
     fit(cs, all, z) {
       const b = bounds(cs), pad = narrow() ? { top: $('#mapbox').clientHeight < 240 ? 50 : 62, bottom: 30, left: all ? 62 : 40, right: all ? 92 : 70 } : { top: 80, bottom: 90, left: 90, right: 110 };
@@ -565,6 +591,7 @@ function fitAll() { if (eng && !folded()) eng.fit(L.flatMap((s, i) => s.leg ? ro
 function focusMap() {
   if (!eng || folded()) return; drawMap(false);
   const i = L.findIndex(x => x.id === active), s = L[i]; if (!s) return;
+  if (s.pk && pkFor === s.id) return eng.fit([s.p, ...s.pk.map(c => c.p)], false, 17);
   eng.fit(s.leg ? [...road(s, i), s.p] : [s.p], false, s.leg ? 14 : 12.5);
 }
 const started = () => { mapMsg(''); if (cur !== 'prep') { drawMap(false); active ? focusMap() : fitAll(); } };
@@ -577,7 +604,7 @@ async function initMap() {
   if (Q.get('m') !== 'osm') { try { eng = await naverEngine(); return started(); } catch (e) { $('#map').replaceChildren(); } }
   await fallback();
 }
-$('#btnAll').addEventListener('click', () => { active = null; mark(); if (cur !== 'prep') drawMap(true); });
+$('#btnAll').addEventListener('click', () => { active = pkFor = null; mark(); if (cur !== 'prep') drawMap(true); });
 $('#btnBig').addEventListener('click', e => { const on = app.classList.toggle('big'); e.target.textContent = on ? '작게' : '크게'; e.target.setAttribute('aria-pressed', on); setTimeout(() => { eng && eng.resize(); active ? focusMap() : fitAll(); }, 280); });
 
 /* ---------- 시작 ---------- */
