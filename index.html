@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://oapi.map.naver.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <div class="app" id="app">
@@ -31,14 +31,17 @@
     <div id="map"></div>
     <div class="mapbtns">
       <button type="button" id="btnAll">전체 보기</button>
-      <button type="button" id="btnBig" aria-pressed="false">지도 크게</button>
+      <button type="button" id="btnBig" aria-pressed="false">크게</button>
+      <button type="button" id="btnFold" aria-expanded="true" aria-controls="map">접기</button>
+      <button type="button" id="btnTr" aria-pressed="false">교통</button>
     </div>
+    <div class="later" id="later" role="group" aria-label="출발을 늦출 때 예상 시간" hidden><p>길 색은 지금 교통, 숫자는 예상 시간</p><button type="button" data-later="0">예정대로</button><button type="button" data-later="60">1시간 뒤</button><button type="button" data-later="120">2시간 뒤</button><button type="button" data-later="180">3시간 뒤</button></div>
     <p class="mapmsg" id="mapmsg" hidden></p>
   </section>
 </div>
-<script src="data.js?v=9"></script>
-<script src="routes.js?v=9"></script>
-<script src="photos.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="data.js?v=10"></script>
+<script src="routes.js?v=10"></script>
+<script src="photos.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

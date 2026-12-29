@@ -77,6 +77,7 @@ function legOf(a, b) {
   const i = MX.k.indexOf(a), j = MX.k.indexOf(b); return { m: MX.t[i][j], km: MX.d[i][j], k, est: 1 };
 }
 const baseIds = d => { const alt = !!S.alt[d.id], key = d.alt.key; return d.stops.filter(s => alt ? s.hide !== key : s.show !== key).map(s => s.id); };
+const predAt = (k, t) => { const p = T.pred[k]; return p ? p[1][Math.max(0, Math.min(p[1].length - 1, Math.round((t - m2(p[0])) / 30)))] : null; };   // 그 시각에 출발하면 걸리는 분
 const idsOf = d => S.order[d.id] || baseIds(d);
 function keepers(L) {   // 원래 시각 순서를 지키는 곳만 계획 시각을 유지한다
   const n = L.length, b = Array(n).fill(1), pv = Array(n).fill(-1); let e = 0;
@@ -96,6 +97,7 @@ function build(d) {
   const D = S.delay[d.id] || { m: 0, from: '' }, K = custom ? keepers(L) : null;
   let from = L.findIndex(s => s.id === D.from); if (from < 0) from = 0;
   L.forEach((s, i) => {
+    if (i && s.leg) s.drive = predAt(s.leg, L[i - 1].dep) || s.drive;
     const arrive = i ? L[i - 1].dep + s.drive : s.a, last = i === L.length - 1;
     const plan = !custom || (K.has(i) && !(last && s.home)) ? s.a : 0;
     s.st = Math.max(i === from ? Math.max(plan, custom ? arrive : 0) + D.m : plan, arrive, custom && s.open ? m2(s.open) : 0);
@@ -217,7 +219,7 @@ function stopHTML(s, d) {
     ${s.more ? `<ul class="cands">${s.more.map(c => `<li><span><b>${c.n}</b>${c.s}</span>${lnSearch(c.q, '지도')}</li>`).join('')}</ul>` : ''}
     ${facts.length ? `<dl class="facts">${facts.map(f => `<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>` : ''}
     <div class="btns">${lnRoute(s)}${s.home ? '' : lnSearch(s.q, s.food ? '네이버 지도' : '네이버 지도 사진·후기')}${s.food ? lnSearch(s.food, '근처 식당 찾기') : ''}${s.tel ? `<a class="btn" href="tel:${s.tel}">${s.telName || '전화'} ${s.tel}</a>` : ''}<button type="button" class="btn${S.done[s.id] ? ' on' : ''}" data-done="${s.id}" aria-pressed="${!!S.done[s.id]}">${S.done[s.id] ? '완료함' : '완료'}</button></div></div>`;
-  return `<li class="stop${s.home ? ' isHome' : ''}${S.done[s.id] ? ' done' : ''}${active === s.id ? ' on' : ''}${isOpen ? ' open' : ''}" id="s-${s.id}" data-id="${s.id}"><button type="button" class="hd" aria-expanded="${isOpen}"><span class="no">${s.no || HOME}</span><span class="tm">${s.custom ? hm(s.st) : s.plan}${small ? `<small>${small}</small>` : ''}</span><span class="nm">${esc(s.n)}${s.sub ? `<em>${s.sub}</em>` : ''}</span><span class="ar">${ARROW}</span><span class="ds">${chips.join('')}</span></button>${body}</li>`;
+  return `<li class="stop${s.home ? ' isHome' : ''}${S.done[s.id] ? ' done' : ''}${active === s.id ? ' on' : ''}${isOpen ? ' open' : ''}" id="s-${s.id}" data-id="${s.id}"><button type="button" class="no" data-map="${s.id}" aria-label="${esc(s.n)} 지도에서 보기" aria-pressed="${active === s.id}"><i>${s.no || HOME}</i></button><button type="button" class="hd" aria-expanded="${isOpen}"><span class="tm">${s.custom ? hm(s.st) : s.plan}${small ? `<small>${small}</small>` : ''}</span><span class="nm">${esc(s.n)}${s.sub ? `<em>${s.sub}</em>` : ''}</span><span class="ar">${ARROW}</span><span class="ds">${chips.join('')}</span></button>${body}</li>`;
 }
 function legHTML(k) {
   const s = L[k], g = Math.round(s.wait);
@@ -234,7 +236,7 @@ function dayHTML(d) {
   ${custom ? '' : `<button type="button" class="alt" role="switch" aria-checked="${alt}" data-alt>${alt ? d.alt.on : d.alt.label}<i></i></button>${alt ? `<p class="altnote">${d.alt.note}</p>` : ''}`}
   <ol class="tl">${L.map((s, k) => (k ? legHTML(k) : '') + stopHTML(s, d)).join('')}</ol>
   ${isPhone && rest.length > 1 ? `<div class="rest">${lnMulti(rest)}</div>` : ''}
-  <div class="foot"><p>차 시간은 12/29 오후에 카카오맵으로 잰 고정값입니다. 지금 걸리는 시간은 네이버 길찾기로 확인하세요.</p>${custom ? '<p>‘약’이 붙은 시간은 순서를 바꿔 새로 생긴 구간의 어림값입니다.</p>' : ''}<p>숙소는 귀덕1리 교차로로 대신 표시했습니다.</p></div>`;
+  <div class="foot"><p>번호를 누르면 지도에서 보이고, 한 번 더 누르면 전체 지도로 돌아갑니다.</p><p>차 시간은 그 시각에 출발할 때의 예상값입니다(카카오맵, 12/29 오후 5시 기준). 지금 걸리는 시간은 네이버 길찾기로 확인하세요.</p>${custom ? '<p>‘약’이 붙은 시간은 순서를 바꿔 새로 생긴 구간의 어림값입니다.</p>' : ''}<p>숙소는 귀덕1리 교차로로 대신 표시했습니다.</p></div>`;
 }
 
 /* ---------- 순서 바꾸기 ---------- */
@@ -335,34 +337,28 @@ content.addEventListener('click', e => {
   else if (D.stay) { const s = L.find(x => x.id === id); S.stay[id] = Math.max(0, Math.round(s.dep - s.st) + +D.stay); S.order[d.id] = ids; save(); render(false); $(`.er.op [data-stay="${D.stay}"]`).focus({ preventScroll: true }); }
   else if (D.start) { S.start[d.id] = Math.max(300, L[0].a + +D.start); S.order[d.id] = ids; save(); render(false); $(`.er.op [data-start="${D.start}"]`).focus({ preventScroll: true }); }
   else if (b.classList.contains('em')) { rowOpen = rowOpen === id ? null : id; render(false); }
+  else if (D.map) pickMap(D.map);
   else if (D.pick) pick(D.pick);
   else if (D.done) { S.done[D.done] = !S.done[D.done]; save(); render(false); }
-  else if (b.classList.contains('hd')) { const k = b.parentNode.dataset.id; pick(k, open !== k); }
+  else if (b.classList.contains('hd')) toggleRow(b.parentNode.dataset.id);
 });
 content.addEventListener('change', e => { const k = e.target.dataset.pack; if (k) { S.pack[k] = e.target.checked; save(); } });
 
-function pick(id, doOpen = true) {
-  if (editing) { active = id; focusMap(); return; }
-  open = doOpen ? id : null; active = id;
-  $$('.stop').forEach(li => { const s = L.find(x => x.id === li.dataset.id); if (li.classList.contains('open') || s.id === id) li.outerHTML = stopHTML(s, day()); else li.classList.remove('on'); });
-  mute = Date.now() + 900;
-  $('#s-' + id).scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
-  focusMap();
+/* 줄을 누르면 내용만 펴고, 번호를 누를 때만 지도를 움직인다 */
+const redraw = ids => $$('.stop').forEach(li => { if (li.classList.contains('open') || ids.includes(li.dataset.id)) li.outerHTML = stopHTML(L.find(x => x.id === li.dataset.id), day()); });
+function toggleRow(id) {
+  const y = $('#s-' + id).getBoundingClientRect().top; open = open === id ? null : id; redraw([id]);
+  const d = $('#s-' + id).getBoundingClientRect().top - y; if (Math.abs(d) > 1) scrollBy(0, d); $(`#s-${id} .hd`).focus({ preventScroll: true });
 }
-/* 목록을 넘기면 지도가 따라간다 */
-let tick = 0;
-addEventListener('scroll', () => {
-  clearTimeout(tick);
-  tick = setTimeout(() => {
-    if (cur === 'prep' || editing || Date.now() < mute) return;
-    const line = (isWide() ? 56 : $('#mapbox').getBoundingClientRect().bottom) + 70, first = $('.stop');
-    if (!first || first.getBoundingClientRect().top > line + 160) { if (active && !open) { active = null; mark(); drawMap(true); } return; }
-    let hit = null; $$('.stop').forEach(li => { if (li.getBoundingClientRect().top < line) hit = li.dataset.id; });
-    hit = hit || first.dataset.id;
-    if (hit !== active) { active = hit; mark(); focusMap(); }
-  }, 130);
-}, { passive: true });
-const mark = () => $$('.stop').forEach(li => li.classList.toggle('on', li.dataset.id === active));
+function pick(id) {
+  open = id; redraw([id]); $('#s-' + id).scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+}
+function pickMap(id) {
+  if (folded()) { active = id; mark(); return setFold(false); }
+  active = active === id ? null : id; mark(); active ? focusMap() : drawMap(true);
+}
+function pinPick(id) { if (editing) return; active = id; mark(); drawMap(false); pick(id); }
+const mark = () => $$('.stop').forEach(li => { const on = li.dataset.id === active; li.classList.toggle('on', on); $('.no', li).setAttribute('aria-pressed', on); });
 
 /* ---------- 지도 ---------- */
 let eng = null;   // 네이버 지도, 안 되면 MapLibre
@@ -400,6 +396,7 @@ async function naverEngine() {
   const N = naver.maps, ll = c => new N.LatLng(c[1], c[0]), el = $('#map');
   const map = new N.Map(el, { center: ll([126.38, 33.36]), zoom: 10, minZoom: 8, maxZoom: 19, scaleControl: false, zoomControl: !isPhone, zoomControlOptions: { style: N.ZoomControlStyle.SMALL, position: N.Position.RIGHT_CENTER } });
   let lines = [], marks = [], tags = [], traffic = null, me = null, watch = 0;
+  const along = (g, f) => { const d = g.map((c, i) => i ? Math.hypot((c[0] - g[i - 1][0]) * .835, c[1] - g[i - 1][1]) : 0); let r = d.reduce((a, b) => a + b, 0) * f, i = 1; while (i < g.length - 1 && r > d[i]) r -= d[i++]; const q = d[i] ? Math.min(1, r / d[i]) : 0; return [g[i - 1][0] + (g[i][0] - g[i - 1][0]) * q, g[i - 1][1] + (g[i][1] - g[i - 1][1]) * q]; };
   function place() {   // 이름표가 핀이나 다른 이름표와 겹치면 자리를 옮기고, 자리가 없으면 숨긴다
     const pj = map.getProjection(), bd = map.getBounds(), o = pj.fromCoordToOffset(new N.LatLng(bd.getNE().lat(), bd.getSW().lng())), W0 = el.clientWidth, H0 = el.clientHeight;
     const at = c => { const p = pj.fromCoordToOffset(ll(c)); return [p.x - o.x, p.y - o.y]; };
@@ -407,24 +404,28 @@ async function naverEngine() {
     const btn = $('.mapbtns').getBoundingClientRect(), mb = el.getBoundingClientRect();
     used.push([0, 0, btn.right - mb.left + 4, btn.bottom - mb.top + 4], [W0 - 58, 0, W0, 58]);
     const free = (b, own) => b[0] > 2 && b[1] > 2 && b[2] < W0 - 2 && b[3] < H0 - 2 && used.every((u, i) => i === own || b[2] < u[0] || b[0] > u[2] || b[3] < u[1] || b[1] > u[3]);
+    if (tmode) { const l = $('#later').getBoundingClientRect(); used.push([l.left - mb.left - 3, l.top - mb.top - 3, l.right - mb.left + 3, l.bottom - mb.top + 3]); tagAll(); }
     marks.map((m, i) => ({ m, i })).sort((a, b) => b.m.on - a.m.on || a.i - b.i).forEach(({ m, i }) => {
-      const t = m.mk.getElement() && m.mk.getElement().querySelector('.nlb'); if (!t) return;
+      const t = m.mk.getElement() && m.mk.getElement().querySelector('.nlb'); if (!t) return; if (tmode && !m.on) { t.style.visibility = 'hidden'; return; }
       const [x, y] = at(m.c), w = t.offsetWidth, h = t.offsetHeight, q = (m.on ? 25 : 17) + 2;
       const hit = [[q, -h / 2], [-q - w, -h / 2], [-w / 2, -q - h], [-w / 2, q]].find(([dx, dy]) => free([x + dx, y + dy, x + dx + w, y + dy + h], i));
       t.style.visibility = hit ? 'visible' : 'hidden'; if (hit) { t.style.left = hit[0] + 'px'; t.style.top = hit[1] + 'px'; used.push([x + hit[0], y + hit[1], x + hit[0] + w, y + hit[1] + h]); }
     });
-    tags.forEach(m => {
-      const t = m.mk.getElement() && m.mk.getElement().querySelector('.nmd'); if (!t) return;
-      const [x, y] = at(m.c), w = t.offsetWidth, h = t.offsetHeight, b = [x - w / 2, y - h / 2, x + w / 2, y + h / 2], ok = free(b);
-      t.style.visibility = ok ? 'visible' : 'hidden'; if (ok) used.push(b);
-    });
+    if (!tmode) tagAll();
+    function tagAll() {   // 길 위에서 빈 자리를 찾고, 교통 보기에서는 길 옆까지 찾는다
+      tags.forEach(m => {
+        const t = m.mk.getElement() && m.mk.getElement().querySelector('.nmd'); if (!t) return;
+        const [x0, y0] = at(m.c), w = t.offsetWidth, h = t.offsetHeight, X = w / 2 + 9, Y = h / 2 + 9;
+        let ok = null;
+        for (const [ox, oy] of tmode ? [[0, 0], [X, 0], [-X, 0], [0, -Y], [0, Y], [X, -Y], [-X, -Y], [X, Y], [-X, Y], [X + 22, 0], [-X - 22, 0]] : [[0, 0]]) {
+          for (const f of [.5, .38, .62, .25, .75]) { const [x, y] = at(along(m.g, f)), b = [x + ox - w / 2, y + oy - h / 2, x + ox + w / 2, y + oy + h / 2]; if (free(b)) { ok = b; break; } }
+          if (ok) break;
+        }
+        t.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { t.style.left = (ok[0] + ok[2]) / 2 - x0 + 'px'; t.style.top = (ok[1] + ok[3]) / 2 - y0 + 'px'; used.push(ok); }
+      });
+    }
   }
   N.Event.addListener(map, 'idle', place);
-  const tb = document.createElement('button'); tb.type = 'button'; tb.textContent = '교통'; tb.setAttribute('aria-pressed', 'false'); $('.mapbtns').append(tb);
-  tb.addEventListener('click', () => {
-    if (traffic) { if (traffic.endAutoRefresh) traffic.endAutoRefresh(); traffic.setMap(null); traffic = null; } else { traffic = new N.TrafficLayer({ interval: 180000 }); traffic.setMap(map); if (traffic.startAutoRefresh) traffic.startAutoRefresh(); }
-    tb.setAttribute('aria-pressed', !!traffic); drawMap(false);
-  });
   const gb = document.createElement('button'); gb.type = 'button'; gb.className = 'geo'; gb.setAttribute('aria-label', '내 위치'); gb.setAttribute('aria-pressed', 'false');
   gb.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><circle cx="11" cy="11" r="2" fill="currentColor"/><path d="M11 1.5V5M11 17v3.5M1.5 11H5M17 11h3.5"/></svg>';
   $('#mapbox').append(gb);
@@ -449,16 +450,16 @@ async function naverEngine() {
         const dim = active && !x.on;
         if (!traffic) line(x, '#ffffff', x.on ? 11 : 8, x.on ? 3 : 1, .95);
         line(x, col, traffic ? (x.on ? 16 : 10) : x.on ? 7 : 4.5, x.on ? 4 : 2, traffic ? (x.on ? .34 : .2) : dim ? .55 : 1);   // 교통을 켜면 길 색이 비치게 옅은 띠로
-        tags.push({ c: mid(x.g), mk: new N.Marker({ map, position: ll(mid(x.g)), clickable: false, zIndex: 5, icon: { content: `<div class="nmk"><span class="nmd" style="color:${col}">${x.s.drive}분</span></div>`, anchor: new N.Point(0, 0) } }) });
+        tags.push({ c: mid(x.g), g: x.g, mk: new N.Marker({ map, position: ll(mid(x.g)), clickable: false, zIndex: 5, icon: { content: `<div class="nmk"><span class="nmd${tmode ? ' big' : ''}${x.cls}" style="color:${col}">${tmode ? `<small>${x.who}</small>` : ''}${x.t}</span></div>`, anchor: new N.Point(0, 0) } }) });
       });
       marks = spots.map((s, i) => {
         const on = pinOn(s), mk = new N.Marker({ map, position: ll(s.p), zIndex: on ? 60 : 40 - i, title: s.n, icon: { content: `<div class="nmk"><div class="${pinCls(s)}" style="--c:${col}">${s.no || HOME}</div><span class="nlb${on ? ' on' : ''}">${esc(label(s))}</span></div>`, anchor: new N.Point(0, 0) } });
-        N.Event.addListener(mk, 'click', () => pick(s.id)); return { mk, on, c: s.p };
+        N.Event.addListener(mk, 'click', () => pinPick(s.id)); return { mk, on, c: s.p };
       });
       requestAnimationFrame(place);
     },
     fit(cs, all, z) {
-      const b = bounds(cs), m = narrow() ? { top: 54, bottom: 20, left: 24, right: all ? 24 : 56 } : { top: 70, bottom: 60, left: 80, right: 100 };
+      const b = bounds(cs), m = narrow() ? { top: 54, bottom: tmode ? 100 : 20, left: 24, right: all ? 24 : 56 } : { top: 70, bottom: tmode ? 120 : 60, left: 80, right: 100 };
       // 네이버 fitBounds 는 여백을 더 넣어 한 단계 멀어진다. 확대 단계를 직접 셈한다
       const mx = x => (x + 180) / 360, my = y => .5 - Math.log(Math.tan(Math.PI / 4 + y * Math.PI / 360)) / (2 * Math.PI);
       const w = mx(b[2]) - mx(b[0]) || 1e-9, h = my(b[1]) - my(b[3]) || 1e-9, W0 = el.clientWidth - m.left - m.right + 8, H0 = el.clientHeight - m.top - m.bottom + 8;
@@ -467,7 +468,11 @@ async function naverEngine() {
       map.setZoom(k, false); map.setCenter(ll([cx * 360 - 180, (Math.atan(Math.exp((.5 - cy) * 2 * Math.PI)) - Math.PI / 4) * 360 / Math.PI]));
     },
     resize() { map.autoResize(); },
-    kill() { if (watch) geoOff(); tb.remove(); gb.remove(); try { map.destroy(); } catch (e) {} el.replaceChildren(); el.removeAttribute('style'); }
+    traffic(on) {
+      if (traffic) { if (traffic.endAutoRefresh) traffic.endAutoRefresh(); traffic.setMap(null); traffic = null; }
+      if (on) { traffic = new N.TrafficLayer({ interval: 180000 }); traffic.setMap(map); if (traffic.startAutoRefresh) traffic.startAutoRefresh(); }
+    },
+    kill() { if (watch) geoOff(); gb.remove(); try { map.destroy(); } catch (e) {} el.replaceChildren(); el.removeAttribute('style'); }
   };
 }
 
@@ -515,13 +520,13 @@ async function libreEngine() {
   return {
     draw(col, leg, spots) {
       map.getSource('legs').setData(FC([...leg].sort((a, b) => a.on - b.on).map(x => ({ type: 'Feature', properties: { c: col, on: x.on, dim: !!active && !x.on }, geometry: { type: 'LineString', coordinates: x.g } }))));
-      map.getSource('mids').setData(FC(leg.map(x => ({ type: 'Feature', properties: { t: x.s.drive + '분', c: col }, geometry: { type: 'Point', coordinates: mid(x.g) } }))));
+      map.getSource('mids').setData(FC(leg.map(x => ({ type: 'Feature', properties: { t: x.t, c: col }, geometry: { type: 'Point', coordinates: mid(x.g) } }))));
       map.getSource('names').setData(FC(spots.map((s, i) => ({ type: 'Feature', properties: { n: label(s), i, on: s.id === active }, geometry: { type: 'Point', coordinates: s.p } }))));
       pins.forEach(p => p.remove());
       pins = spots.map(s => {
         const el = document.createElement('button'); el.type = 'button'; el.className = pinCls(s);
         el.style.setProperty('--c', col); el.style.zIndex = pinOn(s) ? 5 : 1; el.innerHTML = s.no || HOME; el.setAttribute('aria-label', s.n);
-        el.addEventListener('click', ev => { ev.stopPropagation(); pick(s.id); });
+        el.addEventListener('click', ev => { ev.stopPropagation(); pinPick(s.id); });
         return new maplibregl.Marker({ element: el }).setLngLat(s.p).addTo(map);
       });
     },
@@ -533,14 +538,32 @@ async function libreEngine() {
   };
 }
 
+/* 교통 보기 : 길 색은 지금, 숫자는 고른 시각에 출발할 때의 예상 */
+let tmode = false, later = 0;
+function legTime(s, i) {
+  const a = L[i - 1], v = predAt(s.leg, a.dep + later) || s.drive, d = v - s.drive, jam = tmode && s.jam ? parseInt(s.jam.replace(/\D/g, ''), 10) : 0;
+  return { t: jam ? `${v}~${jam}분` : `${v}분`, cls: jam || d >= 3 ? ' up' : d <= -3 ? ' dn' : '', who: `${a.home ? '숙소' : a.no}→${s.home ? '숙소' : s.no}` };
+}
+function setTraffic(on) {
+  tmode = on; later = 0; app.classList.toggle('tr', on); $('#btnTr').setAttribute('aria-pressed', on); $('#later').hidden = !on; markLater();
+  if (eng && eng.traffic) eng.traffic(on); refit();
+}
+const markLater = () => $$('#later button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.later === later));
+function refit() { setTimeout(() => { if (!eng) return; eng.resize(); if (cur !== 'prep') { drawMap(false); active ? focusMap() : fitAll(); } }, 300); }
+function setFold(on) { S.fold = on; save(); app.classList.toggle('fold', on); const b = $('#btnFold'); b.textContent = on ? '지도 펴기' : '접기'; b.setAttribute('aria-expanded', !on); if (!on) refit(); }
+$('#btnTr').addEventListener('click', () => setTraffic(!tmode));
+$('#btnFold').addEventListener('click', () => setFold(!S.fold));
+$('#later').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; later = +b.dataset.later; markLater(); drawMap(false); });
+
 function drawMap(fit) {
   if (!eng) return;
-  eng.draw(day().color, L.map((s, i) => ({ s, i })).filter(x => x.s.leg).map(x => ({ s: x.s, on: x.s.id === active, g: road(x.s, x.i) })), L.filter((s, i) => !s.home || i === 0));
+  eng.draw(day().color, L.map((s, i) => ({ s, i })).filter(x => x.s.leg).map(x => ({ s: x.s, on: x.s.id === active, g: road(x.s, x.i), ...legTime(x.s, x.i) })), L.filter((s, i) => !s.home || i === 0));
   if (fit) fitAll();
 }
-function fitAll() { if (eng) eng.fit(L.flatMap((s, i) => s.leg ? road(s, i) : [s.p]), true); }
+const folded = () => S.fold && !isWide();
+function fitAll() { if (eng && !folded()) eng.fit(L.flatMap((s, i) => s.leg ? road(s, i) : [s.p]), true); }
 function focusMap() {
-  if (!eng) return; drawMap(false);
+  if (!eng || folded()) return; drawMap(false);
   const i = L.findIndex(x => x.id === active), s = L[i]; if (!s) return;
   eng.fit(s.leg ? [...road(s, i), s.p] : [s.p], false, s.leg ? 14 : 12.5);
 }
@@ -555,9 +578,10 @@ async function initMap() {
   await fallback();
 }
 $('#btnAll').addEventListener('click', () => { active = null; mark(); if (cur !== 'prep') drawMap(true); });
-$('#btnBig').addEventListener('click', e => { const on = app.classList.toggle('big'); e.target.textContent = on ? '지도 작게' : '지도 크게'; e.target.setAttribute('aria-pressed', on); setTimeout(() => { eng && eng.resize(); active ? focusMap() : fitAll(); }, 280); });
+$('#btnBig').addEventListener('click', e => { const on = app.classList.toggle('big'); e.target.textContent = on ? '작게' : '크게'; e.target.setAttribute('aria-pressed', on); setTimeout(() => { eng && eng.resize(); active ? focusMap() : fitAll(); }, 280); });
 
 /* ---------- 시작 ---------- */
+app.classList.toggle('fold', !!S.fold); if (S.fold) $('#btnFold').textContent = '지도 펴기';
 const hash = location.hash.slice(1), today = T.days.find(d => d.date === now().date);
 go(['d1', 'd2', 'prep'].includes(hash) ? hash : today ? today.id : 'd1');
 initMap(); loadWx();
